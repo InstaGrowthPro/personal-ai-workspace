@@ -6,3 +6,8 @@
 .ai-disclosure-error:empty{display:none}
 .message.assistant{align-self:flex-start;background:#171d29;border:1px solid var(--line);color:#e1e6f0}
 .composer button:disabled{opacity:.65;cursor:wait}
+.ai-terms-check{display:flex;align-items:flex-start;gap:8px;margin:12px 0;color:#cbd2e0;font-size:11px;line-height:1.5}
+.ai-terms-check input{flex:0 0 auto;margin:2px 0 0;accent-color:var(--purple2)}
+.settings-card a{color:#b8adff}
+.ai-setup-status{min-height:16px;margin:10px 0 0;color:#aeb7c8;font-size:11px}
+.ai-setup-status.error{color:#f28e9b}

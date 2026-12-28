@@ -13,7 +13,7 @@ import {
   validateEnvironment
 } from "./auth.js";
 import { getAccessToken, readWorkspace, validateWorkspaceData, writeWorkspace } from "./workspace.js";
-import { generateChatResponse, validateChatMessages } from "./ai.js";
+import { generateChatResponse, submitModelAgreement, validateChatMessages } from "./ai.js";
 
 function json(request, status, body, headers = {}) {
   const secure = new URL(request.url).protocol === "https:";
@@ -130,6 +130,30 @@ export default {
         return new Response(JSON.stringify(result.body), { status: 200, headers: responseHeaders });
       }
       return json(request, result.status, result.body);
+    }
+
+    if (url.pathname === "/api/ai/accept-model" && request.method === "POST") {
+      if (!csrfValid(request)) return json(request, 403, { error: "Invalid CSRF token." });
+      const session = await getSession(env, request);
+      if (!session) return json(request, 401, { error: "Authentication required." });
+      const declaredLength = Number(request.headers.get("Content-Length") || 0);
+      if (declaredLength > 2_000) return json(request, 413, { error: "Model setup request is too large." });
+      const text = await request.text();
+      if (new TextEncoder().encode(text).byteLength > 2_000) {
+        return json(request, 413, { error: "Model setup request is too large." });
+      }
+      let payload;
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        return json(request, 400, { error: "Invalid JSON request." });
+      }
+      if (payload?.licenseAccepted !== true || payload?.regionEligible !== true) {
+        return json(request, 400, { error: "Read and accept both model terms and confirm regional eligibility first." });
+      }
+      const result = await submitModelAgreement(env);
+      if (!result.ok) return json(request, result.status, { error: result.error });
+      return json(request, 200, { ok: true });
     }
 
     if (url.pathname === "/api/ai/chat" && request.method === "POST") {

@@ -30,6 +30,22 @@ function chatRequest(body, { csrf = true, session = true } = {}) {
   });
 }
 
+function agreementRequest(body, { csrf = true, session = true } = {}) {
+  const cookies = [
+    ...(session ? ["__Host-orbit_access=session-token"] : []),
+    ...(csrf ? ["orbit_csrf=csrf-token"] : [])
+  ];
+  return new Request("https://workspace.example/api/ai/accept-model", {
+    method: "POST",
+    headers: {
+      Cookie: cookies.join("; "),
+      ...(csrf ? { "X-Orbit-CSRF": "csrf-token" } : {}),
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+}
+
 test("AI chat requires CSRF and an authenticated session", async () => {
   const originalFetch = globalThis.fetch;
   let modelCalls = 0;
@@ -101,6 +117,40 @@ test("AI chat reports an unconfigured provider instead of returning a fake answe
     assert.deepEqual(await response.json(), {
       error: "Cloudflare Workers AI is not configured for this Worker yet."
     });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("model agreement requires both explicit confirmations and sends only the raw agreement prompt", async () => {
+  const originalFetch = globalThis.fetch;
+  let call;
+  const testEnv = {
+    ...env,
+    AI: {
+      run: async (model, input) => {
+        call = { model, input };
+        return { response: "accepted" };
+      }
+    }
+  };
+  globalThis.fetch = async () => Response.json({ id: "owner-id", email: "ai-agent@example.invalid" });
+  try {
+    const unconfirmed = await worker.fetch(agreementRequest({
+      licenseAccepted: true,
+      regionEligible: false
+    }), testEnv, {});
+    assert.equal(unconfirmed.status, 400);
+    assert.equal(call, undefined);
+
+    const response = await worker.fetch(agreementRequest({
+      licenseAccepted: true,
+      regionEligible: true
+    }), testEnv, {});
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+    assert.equal(call.model, CHAT_MODEL);
+    assert.deepEqual(call.input, { prompt: "agree" });
   } finally {
     globalThis.fetch = originalFetch;
   }

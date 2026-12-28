@@ -57,3 +57,19 @@ export async function generateChatResponse(env, messages) {
     return { ok: false, status: 502, error: "Cloudflare AI could not complete the request. Check the model setup and try again." };
   }
 }
+
+export async function submitModelAgreement(env) {
+  if (!env.AI || typeof env.AI.run !== "function") {
+    return { ok: false, status: 503, error: "Cloudflare Workers AI is not configured for this Worker yet." };
+  }
+
+  try {
+    const result = await env.AI.run(CHAT_MODEL, { prompt: "agree" });
+    const reply = typeof result?.response === "string" ? result.response.trim() : "";
+    if (!reply) return { ok: false, status: 502, error: "Cloudflare did not confirm the model setup. Try again or check the model's API response." };
+    return { ok: true };
+  } catch (error) {
+    console.error("Workers AI model agreement failed", error instanceof Error ? error.name : "UnknownError");
+    return { ok: false, status: 502, error: "Cloudflare could not complete the model setup. Check the confirmations and try again." };
+  }
+}

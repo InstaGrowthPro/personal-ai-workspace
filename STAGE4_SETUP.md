@@ -11,9 +11,9 @@ The model page currently lists vision support and zero data retention. It does n
 ## Cloudflare model setup
 
 1. In Cloudflare, enable Workers AI for the account used by this Worker.
-2. Before the model's first use, accept Meta's Llama 3.2 license and Acceptable Use Policy. Follow the acceptance flow on the [model page](https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/). The model page describes an initial agreement request; do not put a Cloudflare token in source code or share it in chat.
+2. Sign in to the workspace and open **Settings → One-time model setup**. Read the [Meta Llama 3.2 License](https://github.com/meta-llama/llama-models/blob/main/models/llama3_2/LICENSE) and [Acceptable Use Policy](https://github.com/meta-llama/llama-models/blob/main/models/llama3_2/USE_POLICY.md). Continue only if you agree and meet the displayed regional condition. The button sends only the required raw `{"prompt":"agree"}` request; it does not include chat history or require an API token.
 3. Deploy the updated Worker. The `AI` binding is configured in `wrangler.toml`; no Gemini key or AI secret is needed.
-4. Sign in, check the chat consent box, and send a harmless test prompt.
+4. In Chat, check the separate chat-text consent box and send a harmless test prompt.
 
 ## Free-plan allowance
 

@@ -11,6 +11,8 @@ let workspaceSaveTimer;
 let workspaceSyncInProgress = false;
 let workspaceSyncPending = false;
 let chatRequestInProgress = false;
+let modelAgreementInProgress = false;
+let modelAgreementAccepted = false;
 function load(){try{return {...defaultData,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{return structuredClone(defaultData)}}
 function save(){saveActiveChat();localStorage.setItem(KEY,JSON.stringify(data));renderAll();if(authenticated){clearTimeout(workspaceSaveTimer);workspaceSaveTimer=setTimeout(syncWorkspace,500)}}
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -186,6 +188,36 @@ $("#chatForm").addEventListener("submit",async e=>{
   submit.disabled=false;
   submit.textContent="Send ↑";
   $("#clearChatBtn").disabled=false;
+ }
+});
+function updateModelAgreementButton(){
+ const accepted=$("#aiLicenseConsent").checked&&$("#aiRegionConsent").checked;
+ $("#acceptAiModelBtn").disabled=modelAgreementInProgress||modelAgreementAccepted||!accepted;
+}
+$("#aiLicenseConsent").addEventListener("change",updateModelAgreementButton);
+$("#aiRegionConsent").addEventListener("change",updateModelAgreementButton);
+$("#acceptAiModelBtn").addEventListener("click",async()=>{
+ if(modelAgreementInProgress||modelAgreementAccepted||!$("#aiLicenseConsent").checked||!$("#aiRegionConsent").checked)return;
+ const status=$("#aiSetupStatus");
+ status.classList.remove("error");
+ status.textContent="Sending the one-time model setup request…";
+ modelAgreementInProgress=true;
+ updateModelAgreementButton();
+ try{
+  const result=await api("/api/ai/accept-model",{method:"POST",body:JSON.stringify({licenseAccepted:true,regionEligible:true})});
+  if(!result.response.ok){
+   status.classList.add("error");
+   status.textContent=result.data.error||"Cloudflare could not complete the model setup.";
+   return;
+  }
+  modelAgreementAccepted=true;
+  status.textContent="Model setup succeeded. You can now test chat with a harmless prompt.";
+ }catch{
+  status.classList.add("error");
+  status.textContent="Could not reach the Worker. Check your connection and try again.";
+ }finally{
+  modelAgreementInProgress=false;
+  updateModelAgreementButton();
  }
 });
 $("#clearChatBtn").addEventListener("click",()=>{if(confirm("Clear this conversation's history?")){data.messages=[];saveActiveChat();save();renderMessages()}});
