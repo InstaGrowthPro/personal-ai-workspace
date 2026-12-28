@@ -7,7 +7,8 @@ const WORKSPACE_KEYS = [
   "plugins",
   "files",
   "messages",
-  "chats"
+  "chats",
+  "activeChatId"
 ];
 
 export function getAccessToken(request) {
@@ -31,7 +32,11 @@ export function validateWorkspaceData(value) {
   if (Object.keys(value).some(key => !WORKSPACE_KEYS.includes(key))) {
     return { ok: false, error: "Workspace data contains an unsupported field." };
   }
+  if (value.activeChatId !== undefined && value.activeChatId !== null && typeof value.activeChatId !== "string") {
+    return { ok: false, error: "Active chat identifier must be text." };
+  }
   for (const key of WORKSPACE_KEYS) {
+    if (key === "activeChatId") continue;
     if (value[key] !== undefined && !Array.isArray(value[key])) {
       return { ok: false, error: `Workspace field "${key}" must be a list.` };
     }
@@ -43,7 +48,10 @@ export function validateWorkspaceData(value) {
   if (new TextEncoder().encode(json).byteLength > 1_000_000) {
     return { ok: false, error: "Workspace data exceeds the 1 MB limit." };
   }
-  const normalized = Object.fromEntries(WORKSPACE_KEYS.map(key => [key, value[key] || []]));
+  const normalized = Object.fromEntries(WORKSPACE_KEYS.map(key => [
+    key,
+    key === "activeChatId" ? (typeof value[key] === "string" ? value[key] : null) : (value[key] || [])
+  ]));
   return { ok: true, data: normalized };
 }
 

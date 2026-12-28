@@ -11,7 +11,7 @@ let workspaceSaveTimer;
 let workspaceSyncInProgress = false;
 let workspaceSyncPending = false;
 function load(){try{return {...defaultData,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{return structuredClone(defaultData)}}
-function save(){localStorage.setItem(KEY,JSON.stringify(data));renderAll();if(authenticated){clearTimeout(workspaceSaveTimer);workspaceSaveTimer=setTimeout(syncWorkspace,500)}}
+function save(){saveActiveChat();localStorage.setItem(KEY,JSON.stringify(data));renderAll();if(authenticated){clearTimeout(workspaceSaveTimer);workspaceSaveTimer=setTimeout(syncWorkspace,500)}}
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
 function id(){return Math.random().toString(36).slice(2,9)}
@@ -43,7 +43,7 @@ function renderTasks(){
  const arr=data.tasks.filter(t=>taskFilter==="all"||t.status===taskFilter);
  $("#tasksList").innerHTML=arr.length?arr.map(t=>`<article class="task-card"><div class="task-symbol">⇄</div><div class="task-content"><h3>${esc(t.title)}</h3><p>${esc(t.description)}</p><div class="task-meta"><span class="pill">${esc(data.agents.find(a=>a.id===t.agentId)?.name||"Unassigned")}</span><span class="pill">${esc(t.skills||"No capability tag")}</span><span class="pill ${t.status==="completed"?"green":t.status==="in_progress"?"amber":""}">${t.status.replace("_"," ")}</span><span class="pill">Created ${new Date(t.created).toLocaleString()}</span></div>${t.files?.length?`<p style="margin-top:8px">Attached: ${t.files.map(esc).join(", ")}</p>`:""}${t.result?`<p style="margin-top:8px"><b>Result:</b> ${esc(t.result)}</p>`:""}</div><div class="task-actions"><button class="outline-btn" data-advance-task="${t.id}">Update status</button><button class="danger-btn" data-delete-task="${t.id}">Delete</button></div></article>`).join(""):`<p class="muted">No tasks in this view. Create a delegated task to start a workflow record.</p>`;
 }
-function renderProjects(){$("#projectsList").innerHTML=data.projects.length?data.projects.map(p=>`<article class="project-card"><div class="task-symbol">▦</div><h3>${esc(p.name)}</h3><p>${esc(p.description||"No description")}</p><div class="project-foot"><span>Created ${new Date(p.created).toLocaleDateString()}</span><button class="danger-btn" data-delete-project="${p.id}">Delete</button></div></article>`).join(""):`<p class="muted">No projects yet. Create a project to group your work.</p>`}
+function renderProjects(){$("#projectsList").innerHTML=data.projects.length?data.projects.map(p=>`<article class="project-card"><div class="task-symbol">▦</div><h3>${esc(p.name)}</h3><p>${esc(p.description||"No description")}</p><div class="project-foot"><span>Created ${new Date(p.created).toLocaleDateString()}</span><button class="text-btn" data-open-project="${esc(p.id)}">Open project chat</button><button class="danger-btn" data-delete-project="${esc(p.id)}">Delete</button></div></article>`).join(""):`<p class="muted">No projects yet. Create a project to group your work.</p>`}
 function renderAutomations(){$("#automationsList").innerHTML=data.automations.length?data.automations.map(a=>`<article class="automation-card"><div class="task-card" style="border:0;padding:0;background:none"><div class="task-symbol">⟳</div><div class="task-content"><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p><div class="task-meta"><span class="pill">${esc(a.trigger)}</span><span class="pill ${a.enabled?"green":"amber"}">${a.enabled?"Enabled definition":"Paused"}</span></div></div><div class="task-actions"><button class="outline-btn" data-toggle-auto="${a.id}">${a.enabled?"Pause":"Resume"}</button><button class="danger-btn" data-delete-auto="${a.id}">Delete</button></div></div></article>`).join(""):`<p class="muted">No automation definitions yet.</p>`}
 function renderSchedules(){$("#scheduledList").innerHTML=data.schedules.length?data.schedules.map(s=>`<article class="task-card"><div class="task-symbol">◷</div><div class="task-content"><h3>${esc(s.name)}</h3><p>${esc(s.instructions)}</p><div class="task-meta"><span class="pill">${esc(s.when)}</span><span class="pill amber">Not scheduled on server</span></div></div><button class="danger-btn" data-delete-schedule="${s.id}">Delete</button></article>`).join(""):`<p class="muted">No scheduled tasks yet.</p>`}
 function renderFiles(){$("#filesList").innerHTML=data.files.length?data.files.map(f=>`<div class="file-row"><div class="file-icon">▤</div><div style="flex:1"><b>${esc(f.name)}</b><small>${esc(f.size)} · Added ${new Date(f.created).toLocaleString()}</small></div><button class="danger-btn" data-delete-file="${f.id}">Remove</button></div>`).join(""):`<p class="muted">No files in this local list. File bytes are not uploaded or stored by this prototype.</p>`}
@@ -74,9 +74,57 @@ $("#libraryFiles").addEventListener("change",e=>addFiles(e.target.files));
 $("#chatFiles").addEventListener("change",e=>{[...e.target.files].forEach(file=>attachedChatFiles.push({id:id(),file}));e.target.value="";renderChatAttachments()});
 function addMessage(role,content,meta=""){data.messages.push({role,content,meta,created:Date.now()});renderMessages()}
 function renderMessages(){const el=$("#messages");el.innerHTML=data.messages.length?data.messages.map(m=>`<div class="message ${m.role}"><span class="msg-meta">${esc(m.meta|| (m.role==="user"?"You":"Workspace"))}</span>${esc(m.content)}</div>`).join(""):`<div class="welcome-card"><div class="welcome-icon">✳</div><h2>Your workspace. Your agents.</h2><p>No AI is built in. Add agents you control and let them collaborate through this workspace.</p></div>`;el.scrollTop=el.scrollHeight}
-$("#chatForm").addEventListener("submit",e=>{e.preventDefault();const v=$("#chatInput").value.trim();if(!v)return;const selected=$("#chatAgentSelect").value;const agent=data.agents.find(a=>a.id===selected);addMessage("user",v, "You");let info=agent?`Selected agent: ${agent.name}. This profile accepts ${agent.inputs||"unspecified inputs"} and produces ${agent.outputs||"unspecified outputs"}.`:"No agent selected.";addMessage("system",`Message saved locally. ${info} No AI request was made because this prototype has no connector backend. Create a delegated task to record a hand-off workflow.`,"Workspace notice");if(attachedChatFiles.length){addMessage("system",`Selected attachment names: ${attachedChatFiles.map(item=>item.file.name).join(", ")}. File contents were not uploaded.`,"Attachment notice");attachedChatFiles=[];renderChatAttachments()}$("#chatInput").value=""});
-$("#clearChatBtn").addEventListener("click",()=>{if(confirm("Clear the local chat history?")){data.messages=[];save();renderMessages()}});
-$("#newChatBtn").addEventListener("click",()=>{data.messages=[];save();renderMessages();showView("chat");$("#chatTitle").textContent="What are we building today?"});
+function initializeChatState(){
+ data.chats=Array.isArray(data.chats)?data.chats:[];
+ if(!data.chats.length){
+  data.chats.push({id:"general",title:"General chat",projectId:null,messages:Array.isArray(data.messages)?data.messages:[],created:Date.now(),updated:Date.now()});
+ }
+ if(!data.chats.some(chat=>!chat.projectId)){
+  data.chats.push({id:"general",title:"General chat",projectId:null,messages:[],created:Date.now(),updated:Date.now()});
+ }
+ let active=data.chats.find(chat=>chat.id===data.activeChatId);
+ if(!active)active=data.chats.find(chat=>!chat.projectId)||data.chats[0];
+ if(!active){
+  active={id:"general",title:"General chat",projectId:null,messages:[],created:Date.now(),updated:Date.now()};
+  data.chats.push(active);
+ }
+ data.activeChatId=active.id;
+ data.messages=Array.isArray(active.messages)?active.messages:[];
+ active.messages=data.messages;
+ updateChatHeader();
+}
+function activeChat(){return data.chats.find(chat=>chat.id===data.activeChatId)}
+function saveActiveChat(){
+ const chat=activeChat();
+ if(!chat)return;
+ chat.messages=data.messages;
+ chat.updated=Date.now();
+}
+function updateChatHeader(){
+ const chat=activeChat();
+ const project=data.projects.find(item=>item.id===chat?.projectId);
+ $("#chatTitle").textContent=project?`${project.name} · Chat`:"What are we building today?";
+ $("#chatContext").textContent=project?`Project conversation · ${project.description||"This chat history is saved with this project."}`:"Connect your own agents, then orchestrate work from one place.";
+}
+function openProjectChat(projectId){
+ const project=data.projects.find(item=>item.id===projectId);
+ if(!project)return;
+ saveActiveChat();
+ let chat=data.chats.find(item=>item.projectId===project.id);
+ if(!chat){
+  chat={id:id(),title:`${project.name} chat`,projectId:project.id,messages:[],created:Date.now(),updated:Date.now()};
+  data.chats.push(chat);
+ }
+ data.activeChatId=chat.id;
+ data.messages=Array.isArray(chat.messages)?chat.messages:[];
+ updateChatHeader();
+ save();
+ renderMessages();
+ showView("chat");
+}
+$("#chatForm").addEventListener("submit",e=>{e.preventDefault();const v=$("#chatInput").value.trim();if(!v)return;const selected=$("#chatAgentSelect").value;const agent=data.agents.find(a=>a.id===selected);addMessage("user",v, "You");let info=agent?`Selected agent: ${agent.name}. This profile accepts ${agent.inputs||"unspecified inputs"} and produces ${agent.outputs||"unspecified outputs"}.`:"No agent selected.";addMessage("system",`Message saved locally. ${info} No AI request was made because this prototype has no connector backend.`,"Workspace notice");if(attachedChatFiles.length){addMessage("system",`Selected attachment names: ${attachedChatFiles.map(item=>item.file.name).join(", ")}. File contents were not uploaded.`,"Attachment notice");attachedChatFiles=[];renderChatAttachments()}$("#chatInput").value="";save()});
+$("#clearChatBtn").addEventListener("click",()=>{if(confirm("Clear this conversation's history?")){data.messages=[];saveActiveChat();save();renderMessages()}});
+$("#newChatBtn").addEventListener("click",()=>{saveActiveChat();let chat=data.chats.find(item=>!item.projectId);if(!chat){chat={id:"general",title:"General chat",projectId:null,messages:[],created:Date.now(),updated:Date.now()};data.chats.push(chat)}data.activeChatId=chat.id;data.messages=[];chat.messages=[];updateChatHeader();save();renderMessages();showView("chat")});
 $("#addAgentBtn").onclick=()=>openAgent();$("#newTaskBtn").onclick=()=>openDialog("taskDialog");$("#newProjectBtn").onclick=()=>openSimple("project");$("#newAutomationBtn").onclick=()=>openSimple("automation");$("#newScheduleBtn").onclick=()=>openSimple("schedule");$("#addPluginBtn").onclick=()=>openSimple("plugin");
 $$("[data-close]").forEach(b=>b.addEventListener("click",()=>closeDialog(b.dataset.close)));
 document.addEventListener("click",e=>{
@@ -88,7 +136,8 @@ document.addEventListener("click",e=>{
  if(b.dataset.deleteAgent){if(confirm("Remove this agent profile? Existing task records will remain.")){data.agents=data.agents.filter(a=>a.id!==b.dataset.deleteAgent);save()}}
  if(b.dataset.advanceTask){const t=data.tasks.find(x=>x.id===b.dataset.advanceTask);const states=["queued","in_progress","completed"];t.status=states[(states.indexOf(t.status)+1)%3];if(t.status==="completed")t.result="Marked completed manually in prototype; no agent output was verified.";save()}
  if(b.dataset.deleteTask){if(confirm("Delete this task record?")){data.tasks=data.tasks.filter(t=>t.id!==b.dataset.deleteTask);save()}}
- if(b.dataset.deleteProject){if(confirm("Delete this project?")){data.projects=data.projects.filter(p=>p.id!==b.dataset.deleteProject);save()}}
+ if(b.dataset.openProject){openProjectChat(b.dataset.openProject)}
+ if(b.dataset.deleteProject){if(confirm("Delete this project and its project chats?")){const projectId=b.dataset.deleteProject;data.projects=data.projects.filter(p=>p.id!==projectId);data.chats=data.chats.filter(chat=>chat.projectId!==projectId);if(activeChat()?.projectId===projectId){data.activeChatId="general";data.messages=data.chats.find(chat=>chat.id==="general")?.messages||[];updateChatHeader();renderMessages()}save()}}
  if(b.dataset.toggleAuto){const a=data.automations.find(x=>x.id===b.dataset.toggleAuto);a.enabled=!a.enabled;save()}
  if(b.dataset.deleteAuto){if(confirm("Delete this automation definition?")){data.automations=data.automations.filter(a=>a.id!==b.dataset.deleteAuto);save()}}
  if(b.dataset.deleteSchedule){data.schedules=data.schedules.filter(s=>s.id!==b.dataset.deleteSchedule);save()}
@@ -118,8 +167,9 @@ async function restoreWorkspace(){
     if(!result.response.ok){toast(result.data.error||"Could not load cloud workspace.");return}
     if(result.data.data){
       data={...defaultData,...result.data.data};
+      initializeChatState();
       localStorage.setItem(KEY,JSON.stringify(data));
-      renderAll();renderMessages();
+      initializeChatState();renderAll();renderMessages();
       return;
     }
     const hasLocalData=Object.values(data).some(value=>Array.isArray(value)&&value.length>0);

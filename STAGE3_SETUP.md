@@ -3,9 +3,12 @@
 This stage syncs the workspace data already supported by the frontend to one private Supabase row:
 
 - projects, agent profiles, task records, automation/schedule definitions, plugin/file metadata
-- the prototype's current message list and chat metadata
+- project-specific chat histories plus the general chat
+
+Each project card has an **Open project chat** action. It opens that project's saved conversation; creating or sending messages there keeps that history separate from the general chat.
 
 It does not upload file contents, implement AI providers, or execute automations/schedules.
+The current chat remains a UI/history prototype and does not send prompts to an AI. A connected model can only use project instructions/history as model context after its connector is implemented and explicitly enabled in a later stage.
 
 ## Database migration
 
