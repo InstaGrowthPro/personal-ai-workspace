@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090b12" />
+  <title>Orbit — Personal AI Workspace</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="brand-mark">✳</div>
+      <p class="eyebrow">PRIVATE WORKSPACE</p>
+      <h1>Welcome back.</h1>
+      <p class="muted">Sign in to your personal AI workspace.</p>
+      <form id="loginForm">
+        <label>Username<input id="username" autocomplete="username" placeholder="Username" required /></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" placeholder="Password" required /></label>
+        <p id="loginError" class="error"></p>
+        <button class="primary full" type="submit">Unlock workspace <span>→</span></button>
+      </form>
+      <p class="tiny">Private server-protected workspace</p>
+    </div>
+  </div>
+
+  <div id="app" class="app hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><div class="brand-mark small">✳</div><div><b>orbit</b><small>PERSONAL AI OS</small></div></div>
+      <button class="new-chat primary full" id="newChatBtn">＋ New chat</button>
+      <div class="nav-group">
+        <p class="nav-label">WORKSPACE</p>
+        <button class="nav-item active" data-view="chat"><span>◉</span> Chat</button>
+        <button class="nav-item" data-view="projects"><span>▦</span> Projects</button>
+        <button class="nav-item" data-view="automations"><span>⟳</span> Automations <i id="automationCount">0</i></button>
+        <button class="nav-item" data-view="scheduled"><span>◷</span> Scheduled tasks</button>
+        <button class="nav-item" data-view="files"><span>▤</span> Files</button>
+      </div>
+      <div class="nav-group">
+        <p class="nav-label">AI NETWORK</p>
+        <button class="nav-item" data-view="connections"><span>⌘</span> AI connections <i id="connectionCount">0</i></button>
+        <button class="nav-item" data-view="agents"><span>◈</span> Agent directory</button>
+        <button class="nav-item" data-view="delegations"><span>⇄</span> AI-to-AI tasks <i id="taskCount">0</i></button>
+        <button class="nav-item" data-view="plugins"><span>⊞</span> Plugins</button>
+      </div>
+      <div class="sidebar-bottom">
+        <div class="connection-mini"><span class="status-dot"></span><span id="networkStatus">No agents connected</span></div>
+        <button class="nav-item" data-view="settings"><span>⚙</span> Settings</button>
+        <button class="profile" id="logoutBtn"><div class="avatar">A</div><div><b>ai-agent</b><small>Personal workspace</small></div><span class="more">···</span></button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn mobile-menu" id="menuBtn">☰</button>
+        <div class="breadcrumbs"><span>Workspace</span><b>/</b><strong id="viewTitle">Chat</strong></div>
+        <div class="top-actions"><span class="local-mode"><span class="status-dot"></span> Secure workspace</span><button class="icon-btn" id="helpBtn" title="Workspace information">?</button></div>
+      </header>
+
+      <section class="view active" id="view-chat">
+        <div class="chat-layout">
+          <div class="chat-main">
+            <div class="chat-heading"><div><p class="eyebrow">YOUR COMMAND CENTER</p><h1 id="chatTitle">What are we building today?</h1><p class="muted">Connect your own agents, then orchestrate work from one place.</p></div><button class="ghost" id="clearChatBtn">Clear chat</button></div>
+            <div class="agent-strip"><div class="agent-strip-label">ACTIVE AGENT</div><select id="chatAgentSelect"><option value="">No agent selected</option></select><span class="muted tiny" id="chatAgentHint">Connect an agent to start real AI conversations.</span></div>
+            <div id="messages" class="messages">
+              <div class="welcome-card"><div class="welcome-icon">✳</div><h2>Your workspace. Your agents.</h2><p>No AI is built in. Add agents you control and let them collaborate through this workspace.</p><div class="welcome-grid"><div><b>01</b><strong>Connect</strong><span>Add your own AI endpoint or connector.</span></div><div><b>02</b><strong>Delegate</strong><span>Route tasks to agents by capability.</span></div><div><b>03</b><strong>Orchestrate</strong><span>Track results, files and workspace actions.</span></div></div></div>
+            </div>
+            <form id="chatForm" class="composer">
+              <div class="composer-tools"><label class="attach-btn" title="Attach a file">＋<input id="chatFiles" type="file" multiple hidden /></label><span id="attachmentLabel" class="tiny muted">Attach files</span><span class="composer-spacer"></span><span class="tiny muted">Enter to send</span></div>
+              <div id="chatAttachmentPreview" class="chat-attachment-preview" aria-live="polite"></div>
+              <textarea id="chatInput" rows="2" placeholder="Message your selected agent or describe a task…"></textarea>
+              <div class="composer-bottom"><span class="tiny muted">Agents only respond when a real connector is configured.</span><button class="primary send-btn" type="submit">Send ↑</button></div>
+            </form>
+          </div>
+          <aside class="right-rail">
+            <div class="rail-card"><div class="rail-title"><b>Agent network</b><button class="text-btn" data-go="connections">Manage</button></div><div id="railAgents" class="rail-list"><p class="empty-small">No agents added yet.</p></div></div>
+            <div class="rail-card"><div class="rail-title"><b>Task activity</b><button class="text-btn" data-go="delegations">View all</button></div><div id="railTasks" class="rail-list"><p class="empty-small">Delegated tasks will appear here.</p></div></div>
+            <div class="rail-note"><span>✦</span><div><b>Built to be provider-neutral</b><p>Connect local models, cloud agents, Colab runtimes or your own server through adapters.</p></div></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view" id="view-connections">
+        <div class="page-head"><div><p class="eyebrow">AI NETWORK</p><h1>AI connections</h1><p class="muted">Register endpoints you own. Nothing is pre-connected.</p></div><button class="primary" id="addAgentBtn">＋ Add connection</button></div>
+        <div class="notice"><span>ⓘ</span><div><b>Connection profiles are not live connections yet.</b><p>This prototype saves agent metadata locally. The connector API is documented in the project README; real network calls require a backend and an adapter.</p></div></div>
+        <div id="connectionsList" class="connection-grid"></div>
+      </section>
+
+      <section class="view" id="view-agents">
+        <div class="page-head"><div><p class="eyebrow">CAPABILITY REGISTRY</p><h1>Agent directory</h1><p class="muted">The orchestrator uses these profiles to decide who can handle each task.</p></div></div>
+        <div class="filter-row"><input id="agentSearch" placeholder="Search agents or capabilities…" /><span class="tiny muted">Capability profiles are user-managed.</span></div>
+        <div id="directoryList" class="directory-list"></div>
+      </section>
+
+      <section class="view" id="view-delegations">
+        <div class="page-head"><div><p class="eyebrow">COLLABORATION</p><h1>AI-to-AI tasks</h1><p class="muted">Delegations, hand-offs, shared files and agent responses.</p></div><button class="primary" id="newTaskBtn">＋ New delegated task</button></div>
+        <div class="notice"><span>⇄</span><div><b>Multi-agent routing is staged for your connector.</b><p>Tasks created here are saved as workflow records. They are not sent to an AI until a backend orchestrator is connected.</p></div></div>
+        <div class="tabs"><button class="tab active" data-task-filter="all">All tasks</button><button class="tab" data-task-filter="queued">Queued</button><button class="tab" data-task-filter="in_progress">In progress</button><button class="tab" data-task-filter="completed">Completed</button></div>
+        <div id="tasksList" class="task-list"></div>
+      </section>
+
+      <section class="view" id="view-projects">
+        <div class="page-head"><div><p class="eyebrow">ORGANIZE YOUR WORK</p><h1>Projects</h1><p class="muted">Keep related chats, tasks and files together.</p></div><button class="primary" id="newProjectBtn">＋ New project</button></div>
+        <div id="projectsList" class="project-grid"></div>
+      </section>
+
+      <section class="view" id="view-automations">
+        <div class="page-head"><div><p class="eyebrow">WORKSPACE ACTIONS</p><h1>Automations</h1><p class="muted">Define repeatable workflows that your connected AI can manage later.</p></div><button class="primary" id="newAutomationBtn">＋ New automation</button></div>
+        <div class="notice"><span>⚡</span><div><b>Automation execution needs a persistent backend.</b><p>Browser tabs cannot reliably run 24/7 schedules. This build stores definitions only; a server-side scheduler will execute them in a later backend phase.</p></div></div>
+        <div id="automationsList" class="automation-list"></div>
+      </section>
+
+      <section class="view" id="view-scheduled">
+        <div class="page-head"><div><p class="eyebrow">TIME-BASED WORKFLOWS</p><h1>Scheduled tasks</h1><p class="muted">Plan future tasks and recurring agent runs.</p></div><button class="primary" id="newScheduleBtn">＋ Schedule task</button></div>
+        <div class="notice"><span>◷</span><div><b>Schedules are saved, not executed.</b><p>A persistent server scheduler and an online agent connector are required for actual execution.</p></div></div>
+        <div id="scheduledList" class="task-list"></div>
+      </section>
+
+      <section class="view" id="view-files">
+        <div class="page-head"><div><p class="eyebrow">SHARED WORKSPACE</p><h1>Files</h1><p class="muted">Files attached to this browser prototype are listed here only.</p></div><label class="primary upload-btn">＋ Add files<input type="file" id="libraryFiles" multiple hidden /></label></div>
+        <div class="notice"><span>▤</span><div><b>Secure shared storage is not enabled.</b><p>For real agent collaboration, files will need backend storage, scoped access permissions and expiring download links.</p></div></div>
+        <div id="filesList" class="file-list"></div>
+      </section>
+
+      <section class="view" id="view-plugins">
+        <div class="page-head"><div><p class="eyebrow">EXTENSIONS</p><h1>Plugins</h1><p class="muted">Keep external tools optional and user-controlled.</p></div><button class="primary" id="addPluginBtn">＋ Add plugin</button></div>
+        <div class="notice"><span>⊞</span><div><b>No plugins are connected.</b><p>Plugin permissions and credentials must be stored and enforced by the backend, never in public frontend code.</p></div></div>
+        <div id="pluginsList" class="connection-grid"></div>
+      </section>
+
+      <section class="view" id="view-settings">
+        <div class="page-head"><div><p class="eyebrow">CONTROL CENTER</p><h1>Settings</h1><p class="muted">Workspace preferences and security information.</p></div></div>
+        <div class="settings-grid">
+          <div class="settings-card"><h3>Workspace mode</h3><p class="muted">Stage 2 authentication foundation is active.</p><div class="setting-line"><span>AI provider</span><b>None configured</b></div><div class="setting-line"><span>Backend</span><b class="warning-text">Secure auth connected</b></div><div class="setting-line"><span>Data storage</span><b>Browser prototype data + Supabase auth</b></div></div>
+          <div class="settings-card"><h3>Security checklist</h3><ul class="check-list"><li>Server-side password hashing (Argon2id)</li><li>HTTPS + secure, HttpOnly session cookies</li><li>Login rate limits + CSRF protection</li><li>Scoped agent tokens and file permissions</li><li>Audit logs for workspace actions</li><li>Confirm destructive actions</li></ul></div>
+          <div class="settings-card wide"><h3>Workspace action permissions</h3><p class="muted">Planned action API. Agents should call predefined actions rather than edit website source code or execute arbitrary code.</p><div class="permission-list"><span>Manage projects</span><span class="pill green">Allowed in prototype</span><span>Manage automation definitions</span><span class="pill green">Allowed in prototype</span><span>Delete chats / files</span><span class="pill amber">Confirmation required</span><span>Run arbitrary code</span><span class="pill red">Blocked</span><span>Manage secrets / credentials</span><span class="pill red">Blocked</span></div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="agentDialog" class="modal"><form id="agentForm" method="dialog"><div class="modal-head"><div><p class="eyebrow">NEW CONNECTION PROFILE</p><h2 id="agentDialogTitle">Add AI connection</h2></div><button type="button" class="icon-btn" data-close="agentDialog">✕</button></div>
+    <label>Agent name<input id="agentName" required placeholder="e.g. Image Creator" /></label>
+    <label>Endpoint URL <input id="agentEndpoint" placeholder="https://your-agent.example/api (optional for now)" /></label>
+    <label>Short description<textarea id="agentDescription" rows="2" placeholder="What is this agent good at?"></textarea></label>
+    <label>Capabilities <input id="agentCapabilities" placeholder="image generation, editing, vision" /></label>
+    <label>Accepted inputs <input id="agentInputs" placeholder="text, image, pdf" /></label>
+    <label>Produced outputs <input id="agentOutputs" placeholder="image, text, glb" /></label>
+    <label>Limitations <textarea id="agentLimits" rows="2" placeholder="What should this agent not be assigned?"></textarea></label>
+    <label>Connector type<select id="agentType"><option value="custom">Custom adapter</option><option value="local">Local runtime</option><option value="cloud">Cloud endpoint</option><option value="colab">Colab / notebook bridge</option></select></label>
+    <div class="modal-actions"><button type="button" class="ghost" data-close="agentDialog">Cancel</button><button class="primary" type="submit">Save profile</button></div>
+  </form></dialog>
+
+  <dialog id="taskDialog" class="modal"><form id="taskForm" method="dialog"><div class="modal-head"><div><p class="eyebrow">DELEGATION REQUEST</p><h2>Create AI-to-AI task</h2></div><button type="button" class="icon-btn" data-close="taskDialog">✕</button></div>
+    <label>Task title<input id="taskTitle" required placeholder="Create a sports car 3D model" /></label>
+    <label>Task instructions<textarea id="taskDescription" rows="4" required placeholder="Describe the expected result and any constraints…"></textarea></label>
+    <label>Assign to agent<select id="taskAgent"><option value="">Choose agent</option></select></label>
+    <label>Required capabilities<input id="taskSkills" placeholder="3d generation, image input" /></label>
+    <label>Input files <input id="taskFiles" type="file" multiple /></label>
+    <div class="modal-hint">The prototype records this request only. A real orchestrator will validate capabilities, pass authorized file references, collect results and route follow-up tasks.</div>
+    <div class="modal-actions"><button type="button" class="ghost" data-close="taskDialog">Cancel</button><button class="primary" type="submit">Create task</button></div>
+  </form></dialog>
+
+  <dialog id="simpleDialog" class="modal"><form id="simpleForm" method="dialog"><div class="modal-head"><div><p class="eyebrow" id="simpleEyebrow">WORKSPACE</p><h2 id="simpleTitle">Create item</h2></div><button type="button" class="icon-btn" data-close="simpleDialog">✕</button></div><div id="simpleFields"></div><div class="modal-actions"><button type="button" class="ghost" data-close="simpleDialog">Cancel</button><button class="primary" type="submit">Save</button></div></form></dialog>
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
