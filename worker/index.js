@@ -1,0 +1,135 @@
+import {
+  changePassword,
+  clearCookies,
+  csrfCookie,
+  getSession,
+  login,
+  logout,
+  parseCookies,
+  randomToken,
+  refreshSession,
+  secureCookie,
+  securityHeaders,
+  validateEnvironment
+} from "./auth.js";
+
+function json(request, status, body, headers = {}) {
+  const secure = new URL(request.url).protocol === "https:";
+  const responseHeaders = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store", ...securityHeaders(), ...headers });
+  if (secure) responseHeaders.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  return new Response(JSON.stringify(body), { status, headers: responseHeaders });
+}
+
+function clientIp(request) {
+  return request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
+}
+
+function csrfValid(request) {
+  const cookies = parseCookies(request.headers.get("Cookie") || "");
+  const cookieToken = cookies.orbit_csrf;
+  const headerToken = request.headers.get("X-Orbit-CSRF");
+  return Boolean(cookieToken && headerToken && cookieToken === headerToken);
+}
+
+function sessionCookies(request, session) {
+  const secure = new URL(request.url).protocol === "https:";
+  return [
+    secureCookie("__Host-orbit_access", session.access_token, { secure, maxAge: session.expires_in || 3600 }),
+    secureCookie("__Host-orbit_refresh", session.refresh_token, { secure, maxAge: session.refresh_token ? 604800 : 3600 })
+  ];
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+
+    const missing = validateEnvironment(env);
+    if (missing.length) return json(request, 503, { error: "Authentication is not configured.", missing });
+
+    if (url.pathname === "/api/health" && request.method === "GET") {
+      return json(request, 200, { ok: true, authConfigured: true });
+    }
+
+    if (url.pathname === "/api/auth/csrf" && request.method === "GET") {
+      const secure = url.protocol === "https:";
+      const token = randomToken();
+      return json(request, 200, { csrfToken: token }, { "Set-Cookie": csrfCookie(token, secure) });
+    }
+
+    if (url.pathname === "/api/auth/login" && request.method === "POST") {
+      if (!csrfValid(request)) return json(request, 403, { error: "Invalid CSRF token." });
+      const result = await login(env, request);
+      if (result.session) {
+        const secure = url.protocol === "https:";
+        const csrf = randomToken();
+        const cookies = sessionCookies(request, result.session);
+        cookies.push(csrfCookie(csrf, secure));
+        const responseHeaders = new Headers(securityHeaders());
+        responseHeaders.set("Content-Type", "application/json");
+        responseHeaders.set("Cache-Control", "no-store");
+        if (secure) responseHeaders.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+        cookies.forEach(cookie => responseHeaders.append("Set-Cookie", cookie));
+        return new Response(JSON.stringify({ ok: result.body.ok, expiresIn: result.body.expiresIn, csrfToken: csrf }), { status: result.status, headers: responseHeaders });
+      }
+      return json(request, result.status, result.body);
+    }
+
+    if (url.pathname === "/api/auth/me" && request.method === "GET") {
+      let session = await getSession(env, request);
+      if (!session) {
+        const refreshed = await refreshSession(env, request);
+        if (refreshed) {
+          session = await getSession(env, { ...request, headers: new Headers(request.headers) });
+          if (!session) {
+            const me = await (await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+              headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${refreshed.access_token}` }
+            })).json().catch(() => null);
+            session = me;
+          }
+          if (session) {
+            const secure = url.protocol === "https:";
+            const cookies = sessionCookies(request, refreshed);
+            const headers = securityHeaders({ "Content-Type": "application/json", "Cache-Control": "no-store" });
+            if (secure) headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+            const responseHeaders = new Headers(headers);
+            cookies.forEach(cookie => responseHeaders.append("Set-Cookie", cookie));
+            return new Response(JSON.stringify({ authenticated: true, user: session }), { status: 200, headers: responseHeaders });
+          }
+        }
+      }
+      if (!session) return json(request, 401, { authenticated: false });
+      return json(request, 200, { authenticated: true, user: session });
+    }
+
+    if (url.pathname === "/api/auth/logout" && request.method === "POST") {
+      if (!csrfValid(request)) return json(request, 403, { error: "Invalid CSRF token." });
+      await logout(env, request);
+      const secure = url.protocol === "https:";
+      const cookies = clearCookies(secure);
+      const responseHeaders = new Headers(securityHeaders());
+      responseHeaders.set("Content-Type", "application/json");
+      responseHeaders.set("Cache-Control", "no-store");
+      cookies.forEach(cookie => responseHeaders.append("Set-Cookie", cookie));
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: responseHeaders });
+    }
+
+    if (url.pathname === "/api/auth/password" && request.method === "POST") {
+      if (!csrfValid(request)) return json(request, 403, { error: "Invalid CSRF token." });
+      const session = await getSession(env, request);
+      if (!session) return json(request, 401, { error: "Authentication required." });
+      const body = await request.json().catch(() => null);
+      const result = await changePassword(env, request, body?.currentPassword, body?.newPassword);
+      if (result.status === 200) {
+        const secure = url.protocol === "https:";
+        const responseHeaders = new Headers(securityHeaders());
+        responseHeaders.set("Content-Type", "application/json");
+        clearCookies(secure).forEach(cookie => responseHeaders.append("Set-Cookie", cookie));
+        return new Response(JSON.stringify(result.body), { status: 200, headers: responseHeaders });
+      }
+      return json(request, result.status, result.body);
+    }
+
+    return json(request, 404, { error: "Not found." });
+  }
+};
