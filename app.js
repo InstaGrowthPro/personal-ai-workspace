@@ -10,6 +10,7 @@ let authenticated = false;
 let workspaceSaveTimer;
 let workspaceSyncInProgress = false;
 let workspaceSyncPending = false;
+let chatRequestInProgress = false;
 function load(){try{return {...defaultData,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{return structuredClone(defaultData)}}
 function save(){saveActiveChat();localStorage.setItem(KEY,JSON.stringify(data));renderAll();if(authenticated){clearTimeout(workspaceSaveTimer);workspaceSaveTimer=setTimeout(syncWorkspace,500)}}
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -36,7 +37,7 @@ function renderDirectory(){
 }
 function renderSelects(){
  const opts=data.agents.map(a=>`<option value="${a.id}" ${a.enabled?"":"disabled"}>${esc(a.name)}${a.enabled?"":" (disabled)"}</option>`).join("");
- $("#chatAgentSelect").innerHTML=`<option value="">No agent selected</option>${opts}`;
+ $("#chatAgentSelect").innerHTML=`<option value="">No profile selected</option>${opts}`;
  $("#taskAgent").innerHTML=`<option value="">Choose agent</option>${opts}`;
 }
 function renderTasks(){
@@ -73,7 +74,7 @@ function addFiles(list){[...list].forEach(f=>data.files.push({id:id(),name:f.nam
 $("#libraryFiles").addEventListener("change",e=>addFiles(e.target.files));
 $("#chatFiles").addEventListener("change",e=>{[...e.target.files].forEach(file=>attachedChatFiles.push({id:id(),file}));e.target.value="";renderChatAttachments()});
 function addMessage(role,content,meta=""){data.messages.push({role,content,meta,created:Date.now()});renderMessages()}
-function renderMessages(){const el=$("#messages");el.innerHTML=data.messages.length?data.messages.map(m=>`<div class="message ${m.role}"><span class="msg-meta">${esc(m.meta|| (m.role==="user"?"You":"Workspace"))}</span>${esc(m.content)}</div>`).join(""):`<div class="welcome-card"><div class="welcome-icon">✳</div><h2>Your workspace. Your agents.</h2><p>No AI is built in. Add agents you control and let them collaborate through this workspace.</p></div>`;el.scrollTop=el.scrollHeight}
+function renderMessages(){const el=$("#messages");el.innerHTML=data.messages.length?data.messages.map(m=>`<div class="message ${m.role}"><span class="msg-meta">${esc(m.meta|| (m.role==="user"?"You":"Workspace"))}</span>${esc(m.content)}</div>`).join(""):`<div class="welcome-card"><div class="welcome-icon">✳</div><h2>Your workspace. Your agents.</h2><p>Cloudflare Workers AI can answer after its model binding is configured. The consent box explains what chat text is sent.</p></div>`;el.scrollTop=el.scrollHeight}
 function initializeChatState(){
  data.chats=Array.isArray(data.chats)?data.chats:[];
  if(!data.chats.length){
@@ -104,7 +105,8 @@ function updateChatHeader(){
  const chat=activeChat();
  const project=data.projects.find(item=>item.id===chat?.projectId);
  $("#chatTitle").textContent=project?`${project.name} · Chat`:"What are we building today?";
- $("#chatContext").textContent=project?`Project conversation · ${project.description||"This chat history is saved with this project."}`:"Connect your own agents, then orchestrate work from one place.";
+ const context=project?`Project conversation · ${project.description||"This chat history is saved with this project."}`:"General conversation";
+ $("#chatContext").textContent=`${context} · Chat replies use Cloudflare Workers AI.`;
 }
 function openProjectChat(projectId){
  const project=data.projects.find(item=>item.id===projectId);
@@ -122,7 +124,70 @@ function openProjectChat(projectId){
  renderMessages();
  showView("chat");
 }
-$("#chatForm").addEventListener("submit",e=>{e.preventDefault();const v=$("#chatInput").value.trim();if(!v)return;const selected=$("#chatAgentSelect").value;const agent=data.agents.find(a=>a.id===selected);addMessage("user",v, "You");let info=agent?`Selected agent: ${agent.name}. This profile accepts ${agent.inputs||"unspecified inputs"} and produces ${agent.outputs||"unspecified outputs"}.`:"No agent selected.";addMessage("system",`Message saved locally. ${info} No AI request was made because this prototype has no connector backend.`,"Workspace notice");if(attachedChatFiles.length){addMessage("system",`Selected attachment names: ${attachedChatFiles.map(item=>item.file.name).join(", ")}. File contents were not uploaded.`,"Attachment notice");attachedChatFiles=[];renderChatAttachments()}$("#chatInput").value="";save()});
+function appendMessageToChat(chatId,role,content,meta=""){
+ const chat=data.chats.find(item=>item.id===chatId);
+ if(!chat)return;
+ chat.messages=Array.isArray(chat.messages)?chat.messages:[];
+ chat.messages.push({role,content,meta,created:Date.now()});
+ chat.updated=Date.now();
+ if(data.activeChatId===chatId){data.messages=chat.messages;renderMessages()}
+ save();
+}
+$("#chatForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const prompt=$("#chatInput").value.trim();
+ if(!prompt||chatRequestInProgress)return;
+ const consent=$("#aiConsent");
+ const consentError=$("#aiConsentError");
+ if(prompt.length>4000){consentError.textContent="Keep each prompt to 4,000 characters or fewer.";return}
+ if(!consent.checked){consentError.textContent="Check the consent box before sending chat text to Cloudflare Workers AI.";return}
+ consentError.textContent="";
+ const chatId=data.activeChatId;
+ const history=data.messages.filter(message=>["user","assistant"].includes(message.role)&&typeof message.content==="string").slice(-11);
+ let contextLength=prompt.length;
+ const context=[];
+ for(let index=history.length-1;index>=0;index--){
+  const message=history[index];
+  const content=message.content.trim();
+  if(!content||content.length>4000||contextLength+content.length>20000)continue;
+  context.unshift({role:message.role,content});
+  contextLength+=content.length;
+ }
+ const messages=context;
+ messages.push({role:"user",content:prompt});
+ addMessage("user",prompt,"You");
+ if(attachedChatFiles.length){
+  addMessage("system","Attachments are not uploaded or sent to Cloudflare Workers AI.","Attachment notice");
+  attachedChatFiles=[];
+  renderChatAttachments();
+ }
+ $("#chatInput").value="";
+ save();
+ chatRequestInProgress=true;
+ const submit=$("#chatForm button[type=submit]");
+ submit.disabled=true;
+ submit.textContent="Thinking…";
+ $("#clearChatBtn").disabled=true;
+ try{
+  const result=await api("/api/ai/chat",{method:"POST",body:JSON.stringify({messages})});
+  if(!result.response.ok){
+   appendMessageToChat(chatId,"system",result.data.error||"Cloudflare AI request failed.","AI notice");
+   return;
+  }
+  if(typeof result.data.reply!=="string"||!result.data.reply.trim()){
+   appendMessageToChat(chatId,"system","Cloudflare AI returned an invalid response. Your message is saved; try again.","AI notice");
+   return;
+  }
+  appendMessageToChat(chatId,"assistant",result.data.reply,"Cloudflare AI");
+ }catch{
+  appendMessageToChat(chatId,"system","Could not reach the AI service. Your message is saved; check the Worker setup and try again.","AI notice");
+ }finally{
+  chatRequestInProgress=false;
+  submit.disabled=false;
+  submit.textContent="Send ↑";
+  $("#clearChatBtn").disabled=false;
+ }
+});
 $("#clearChatBtn").addEventListener("click",()=>{if(confirm("Clear this conversation's history?")){data.messages=[];saveActiveChat();save();renderMessages()}});
 $("#newChatBtn").addEventListener("click",()=>{saveActiveChat();let chat=data.chats.find(item=>!item.projectId);if(!chat){chat={id:"general",title:"General chat",projectId:null,messages:[],created:Date.now(),updated:Date.now()};data.chats.push(chat)}data.activeChatId=chat.id;data.messages=[];chat.messages=[];updateChatHeader();save();renderMessages();showView("chat")});
 $("#addAgentBtn").onclick=()=>openAgent();$("#newTaskBtn").onclick=()=>openDialog("taskDialog");$("#newProjectBtn").onclick=()=>openSimple("project");$("#newAutomationBtn").onclick=()=>openSimple("automation");$("#newScheduleBtn").onclick=()=>openSimple("schedule");$("#addPluginBtn").onclick=()=>openSimple("plugin");
@@ -146,7 +211,7 @@ document.addEventListener("click",e=>{
  if(b.dataset.taskFilter){taskFilter=b.dataset.taskFilter;$$("[data-task-filter]").forEach(x=>x.classList.toggle("active",x===b));renderTasks()}
 });
 $("#agentSearch").addEventListener("input",renderDirectory);
-$("#chatAgentSelect").addEventListener("change",()=>{const a=data.agents.find(x=>x.id===$("#chatAgentSelect").value);$("#chatAgentHint").textContent=a?`${a.name}: ${a.description||"No description"}`:"Connect an agent to start real AI conversations."});
+$("#chatAgentSelect").addEventListener("change",()=>{const a=data.agents.find(x=>x.id===$("#chatAgentSelect").value);$("#chatAgentHint").textContent=a?`${a.name} is a saved profile; it is not routed to chat yet.`:"Chat replies use Cloudflare Workers AI; saved profiles are not routed yet."});
 $("#menuBtn").onclick=()=>$("#sidebar").classList.toggle("open");
 let csrfToken = "";
 async function api(path, options = {}) {

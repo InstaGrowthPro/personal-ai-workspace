@@ -7,8 +7,7 @@ This stage syncs the workspace data already supported by the frontend to one pri
 
 Each project card has an **Open project chat** action. It opens that project's saved conversation; creating or sending messages there keeps that history separate from the general chat.
 
-It does not upload file contents, implement AI providers, or execute automations/schedules.
-The current chat remains a UI/history prototype and does not send prompts to an AI. A connected model can only use project instructions/history as model context after its connector is implemented and explicitly enabled in a later stage.
+It does not upload file contents or execute automations/schedules. Cloudflare Workers AI chat is now implemented as a separate stage; see [STAGE4_SETUP.md](./STAGE4_SETUP.md).
 
 ## Database migration
 

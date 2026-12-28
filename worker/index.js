@@ -13,6 +13,7 @@ import {
   validateEnvironment
 } from "./auth.js";
 import { getAccessToken, readWorkspace, validateWorkspaceData, writeWorkspace } from "./workspace.js";
+import { generateChatResponse, validateChatMessages } from "./ai.js";
 
 function json(request, status, body, headers = {}) {
   const secure = new URL(request.url).protocol === "https:";
@@ -129,6 +130,29 @@ export default {
         return new Response(JSON.stringify(result.body), { status: 200, headers: responseHeaders });
       }
       return json(request, result.status, result.body);
+    }
+
+    if (url.pathname === "/api/ai/chat" && request.method === "POST") {
+      if (!csrfValid(request)) return json(request, 403, { error: "Invalid CSRF token." });
+      const session = await getSession(env, request);
+      if (!session) return json(request, 401, { error: "Authentication required." });
+      const declaredLength = Number(request.headers.get("Content-Length") || 0);
+      if (declaredLength > 100_000) return json(request, 413, { error: "Chat request exceeds the 100 KB limit." });
+      const text = await request.text();
+      if (new TextEncoder().encode(text).byteLength > 100_000) {
+        return json(request, 413, { error: "Chat request exceeds the 100 KB limit." });
+      }
+      let payload;
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        return json(request, 400, { error: "Invalid JSON request." });
+      }
+      const validated = validateChatMessages(payload?.messages);
+      if (!validated.ok) return json(request, 400, { error: validated.error });
+      const result = await generateChatResponse(env, validated.messages);
+      if (!result.ok) return json(request, result.status, { error: result.error });
+      return json(request, 200, { reply: result.reply });
     }
 
     if (url.pathname === "/api/workspace" && request.method === "GET") {

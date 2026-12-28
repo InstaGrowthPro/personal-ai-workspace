@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#090b12" />
   <title>Orbit — Personal AI Workspace</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="ai.css" />
 </head>
 <body>
   <div id="loginScreen" class="login-screen">
@@ -61,15 +62,16 @@
         <div class="chat-layout">
           <div class="chat-main">
             <div class="chat-heading"><div><p class="eyebrow">YOUR COMMAND CENTER</p><h1 id="chatTitle">What are we building today?</h1><p class="muted" id="chatContext">Connect your own agents, then orchestrate work from one place.</p></div><button class="ghost" id="clearChatBtn">Clear chat</button></div>
-            <div class="agent-strip"><div class="agent-strip-label">ACTIVE AGENT</div><select id="chatAgentSelect"><option value="">No agent selected</option></select><span class="muted tiny" id="chatAgentHint">Connect an agent to start real AI conversations.</span></div>
+            <div class="agent-strip"><div class="agent-strip-label">SAVED PROFILE</div><select id="chatAgentSelect"><option value="">No profile selected</option></select><span class="muted tiny" id="chatAgentHint">Chat replies use Cloudflare AI; saved profiles are not routed yet.</span></div>
             <div id="messages" class="messages">
-              <div class="welcome-card"><div class="welcome-icon">✳</div><h2>Your workspace. Your agents.</h2><p>No AI is built in. Add agents you control and let them collaborate through this workspace.</p><div class="welcome-grid"><div><b>01</b><strong>Connect</strong><span>Add your own AI endpoint or connector.</span></div><div><b>02</b><strong>Delegate</strong><span>Route tasks to agents by capability.</span></div><div><b>03</b><strong>Orchestrate</strong><span>Track results, files and workspace actions.</span></div></div></div>
+              <div class="welcome-card"><div class="welcome-icon">✳</div><h2>Your workspace. Your agents.</h2><p>Cloudflare Workers AI can answer chat messages after its model binding is configured. It receives only the current chat text you opt to send.</p><div class="welcome-grid"><div><b>01</b><strong>Connect</strong><span>Cloudflare AI runs through the private Worker.</span></div><div><b>02</b><strong>Delegate</strong><span>Saved agent profiles are not routed yet.</span></div><div><b>03</b><strong>Orchestrate</strong><span>File bytes and browser tools are not connected.</span></div></div></div>
             </div>
             <form id="chatForm" class="composer">
               <div class="composer-tools"><label class="attach-btn" title="Attach a file">＋<input id="chatFiles" type="file" multiple hidden /></label><span id="attachmentLabel" class="tiny muted">Attach files</span><span class="composer-spacer"></span><span class="tiny muted">Enter to send</span></div>
               <div id="chatAttachmentPreview" class="chat-attachment-preview" aria-live="polite"></div>
-              <textarea id="chatInput" rows="2" placeholder="Message your selected agent or describe a task…"></textarea>
-              <div class="composer-bottom"><span class="tiny muted">Agents only respond when a real connector is configured.</span><button class="primary send-btn" type="submit">Send ↑</button></div>
+              <div class="ai-disclosure"><label><input id="aiConsent" type="checkbox" />I agree to send this chat's text to Cloudflare Workers AI for a response.</label><p>Your current prompt and up to 11 recent user/AI messages in this chat are sent when you submit. Do not send sensitive or confidential information. Attachments are not uploaded or sent.</p><p id="aiConsentError" class="ai-disclosure-error" aria-live="polite"></p></div>
+              <textarea id="chatInput" rows="2" maxlength="4000" placeholder="Message Cloudflare AI or describe a task…"></textarea>
+              <div class="composer-bottom"><span class="tiny muted">Recent chat text is sent only after you opt in above.</span><button class="primary send-btn" type="submit">Send ↑</button></div>
             </form>
           </div>
           <aside class="right-rail">
@@ -131,7 +133,7 @@
       <section class="view" id="view-settings">
         <div class="page-head"><div><p class="eyebrow">CONTROL CENTER</p><h1>Settings</h1><p class="muted">Workspace preferences and security information.</p></div></div>
         <div class="settings-grid">
-          <div class="settings-card"><h3>Workspace mode</h3><p class="muted">Stage 2 authentication foundation is active.</p><div class="setting-line"><span>AI provider</span><b>None configured</b></div><div class="setting-line"><span>Backend</span><b class="warning-text">Secure auth connected</b></div><div class="setting-line"><span>Data storage</span><b>Browser prototype data + Supabase auth</b></div></div>
+          <div class="settings-card"><h3>Workspace mode</h3><p class="muted">Private Worker authentication and workspace sync are active.</p><div class="setting-line"><span>AI provider</span><b>Cloudflare Workers AI</b></div><div class="setting-line"><span>Backend</span><b class="warning-text">Secure auth connected</b></div><div class="setting-line"><span>AI free allowance</span><b>10,000 Neurons/day</b></div><div class="setting-line"><span>Data sent to AI</span><b>Opt-in chat text only</b></div></div>
           <div class="settings-card"><h3>Security checklist</h3><ul class="check-list"><li>Server-side password hashing (Argon2id)</li><li>HTTPS + secure, HttpOnly session cookies</li><li>Login rate limits + CSRF protection</li><li>Scoped agent tokens and file permissions</li><li>Audit logs for workspace actions</li><li>Confirm destructive actions</li></ul></div>
           <div class="settings-card wide"><h3>Workspace action permissions</h3><p class="muted">Planned action API. Agents should call predefined actions rather than edit website source code or execute arbitrary code.</p><div class="permission-list"><span>Manage projects</span><span class="pill green">Allowed in prototype</span><span>Manage automation definitions</span><span class="pill green">Allowed in prototype</span><span>Delete chats / files</span><span class="pill amber">Confirmation required</span><span>Run arbitrary code</span><span class="pill red">Blocked</span><span>Manage secrets / credentials</span><span class="pill red">Blocked</span></div></div>
         </div>
