@@ -10,4 +10,5 @@ not_found_handling = "single-page-application"
 [vars]
 AUTH_USERNAME = "ai-agent"
 AUTH_INTERNAL_EMAIL = "ai-agent@orbit.local"
+SUPABASE_URL = "https://tiucvazataqcyzdifqcp.supabase.co"
 
