@@ -6,8 +6,12 @@ let data = load();
 let taskFilter = "all";
 let simpleMode = "";
 let attachedChatFiles = [];
+let authenticated = false;
+let workspaceSaveTimer;
+let workspaceSyncInProgress = false;
+let workspaceSyncPending = false;
 function load(){try{return {...defaultData,...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{return structuredClone(defaultData)}}
-function save(){localStorage.setItem(KEY,JSON.stringify(data));renderAll()}
+function save(){localStorage.setItem(KEY,JSON.stringify(data));renderAll();if(authenticated){clearTimeout(workspaceSaveTimer);workspaceSaveTimer=setTimeout(syncWorkspace,500)}}
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
 function id(){return Math.random().toString(36).slice(2,9)}
@@ -108,8 +112,43 @@ async function refreshCsrf() {
   const result = await api("/api/auth/csrf");
   if (result.response.ok) csrfToken = result.data.csrfToken || "";
 }
+async function restoreWorkspace(){
+  try{
+    const result=await api("/api/workspace");
+    if(!result.response.ok){toast(result.data.error||"Could not load cloud workspace.");return}
+    if(result.data.data){
+      data={...defaultData,...result.data.data};
+      localStorage.setItem(KEY,JSON.stringify(data));
+      renderAll();renderMessages();
+      return;
+    }
+    const hasLocalData=Object.values(data).some(value=>Array.isArray(value)&&value.length>0);
+    if(hasLocalData)await syncWorkspace();
+  }catch{
+    toast("Cloud workspace could not be reached. Your browser copy is still available.");
+  }
+}
+async function syncWorkspace(){
+  if(!authenticated)return;
+  if(workspaceSyncInProgress){workspaceSyncPending=true;return}
+  workspaceSyncInProgress=true;
+  try{
+    do{
+      workspaceSyncPending=false;
+      const snapshot=JSON.stringify(data);
+      const result=await api("/api/workspace",{method:"PUT",body:JSON.stringify({data:JSON.parse(snapshot)})});
+      if(!result.response.ok){toast(result.data.error||"Cloud save failed. Your browser copy is still available.");break}
+      if(snapshot!==JSON.stringify(data))workspaceSyncPending=true;
+    }while(workspaceSyncPending);
+  }catch{
+    toast("Cloud save failed. Your browser copy is still available.");
+  }finally{
+    workspaceSyncInProgress=false;
+  }
+}
 $("#logoutBtn").onclick=async()=>{
   await api("/api/auth/logout", { method:"POST" });
+  authenticated=false;
   $("#app").classList.add("hidden");
   $("#loginScreen").classList.remove("hidden");
   $("#password").value="";
@@ -126,6 +165,8 @@ $("#loginForm").addEventListener("submit",async e=>{
   if(result.response.ok){
     csrfToken=result.data.csrfToken||csrfToken;
     $("#password").value="";
+    authenticated=true;
+    await restoreWorkspace();
     $("#loginScreen").classList.add("hidden");
     $("#app").classList.remove("hidden");
     renderAll();
@@ -138,6 +179,8 @@ async function bootAuth(){
   await refreshCsrf();
   const result=await api("/api/auth/me");
   if(result.response.ok){
+    authenticated=true;
+    await restoreWorkspace();
     $("#loginScreen").classList.add("hidden");
     $("#app").classList.remove("hidden");
   }else{

@@ -12,6 +12,7 @@ import {
   securityHeaders,
   validateEnvironment
 } from "./auth.js";
+import { getAccessToken, readWorkspace, validateWorkspaceData, writeWorkspace } from "./workspace.js";
 
 function json(request, status, body, headers = {}) {
   const secure = new URL(request.url).protocol === "https:";
@@ -128,6 +129,41 @@ export default {
         return new Response(JSON.stringify(result.body), { status: 200, headers: responseHeaders });
       }
       return json(request, result.status, result.body);
+    }
+
+    if (url.pathname === "/api/workspace" && request.method === "GET") {
+      const session = await getSession(env, request);
+      if (!session) return json(request, 401, { error: "Authentication required." });
+      const result = await readWorkspace(env, getAccessToken(request), session.id);
+      if (!result.ok) {
+        return json(request, result.status >= 500 ? 503 : result.status, { error: "Workspace data could not be loaded." });
+      }
+      return json(request, 200, { data: result.data, updatedAt: result.updatedAt });
+    }
+
+    if (url.pathname === "/api/workspace" && request.method === "PUT") {
+      if (!csrfValid(request)) return json(request, 403, { error: "Invalid CSRF token." });
+      const session = await getSession(env, request);
+      if (!session) return json(request, 401, { error: "Authentication required." });
+      const declaredLength = Number(request.headers.get("Content-Length") || 0);
+      if (declaredLength > 1_000_000) return json(request, 413, { error: "Workspace data exceeds the 1 MB limit." });
+      const text = await request.text();
+      if (new TextEncoder().encode(text).byteLength > 1_000_000) {
+        return json(request, 413, { error: "Workspace data exceeds the 1 MB limit." });
+      }
+      let payload;
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        return json(request, 400, { error: "Invalid JSON request." });
+      }
+      const validated = validateWorkspaceData(payload?.data);
+      if (!validated.ok) return json(request, 400, { error: validated.error });
+      const result = await writeWorkspace(env, getAccessToken(request), session.id, validated.data);
+      if (!result.ok) {
+        return json(request, result.status >= 500 ? 503 : result.status, { error: "Workspace data could not be saved." });
+      }
+      return json(request, 200, { ok: true, updatedAt: new Date().toISOString() });
     }
 
     return json(request, 404, { error: "Not found." });
